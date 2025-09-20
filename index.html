@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SN Extractor — Full fields (v4)</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;margin:0;background:#f3f4f6;color:#111}
+  .wrap{max-width:980px;margin:18px auto;padding:18px;background:#fff;border-radius:12px;box-shadow:0 8px 30px rgba(2,6,23,0.06)}
+  h1{margin:0 0 6px;font-size:20px}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .col{flex:1;min-width:300px}
+  .card{background:#fafafa;border:1px solid #eee;padding:12px;border-radius:8px}
+  #reader{width:100%;height:260px;background:#000;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9ca3af}
+  button{background:#2563eb;border:none;color:#fff;padding:8px 10px;border-radius:8px;cursor:pointer}
+  button.ghost{background:transparent;color:#111;border:1px solid #ddd}
+  input, select, textarea{width:100%;padding:8px;border-radius:6px;border:1px solid #ddd;box-sizing:border-box}
+  table{width:100%;border-collapse:collapse;table-layout:fixed}
+  th,td{padding:8px;border-bottom:1px solid #eee;text-align:left;font-size:14px;vertical-align:top}
+  th:nth-child(1){width:18%}
+  th:nth-child(2){width:20%}
+  th:nth-child(3){width:42%}
+  th:nth-child(4){width:20%}
+  pre{background:#f8fafc;padding:8px;border-radius:6px;overflow:auto}
+  .muted{color:#6b7280;font-size:13px}
+  .small{font-size:13px}
+  .kbd{font-family:monospace;background:#fff;border:1px solid #eee;padding:2px 6px;border-radius:4px}
+  .yes{color:green;font-weight:700}
+  .no{color:#b91c1c;font-weight:700}
+</style>
+<!-- html5-qrcode -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/minified/html5-qrcode.min.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <h1>SN Extractor — Full fields (v4)</h1>
+    <div class="muted small">This app parses a scanned or typed SN into the full set of fields defined in your PDF and adds an <strong>"Is New"</strong> indicator (based on production year). The PDF was used as the source for code tables. fileciteturn1file0L4-L12</div>
+
+    <div class="row" style="margin-top:12px">
+      <div class="col">
+        <div class="card">
+          <div id="reader">Camera inactive</div>
+          <div style="margin-top:10px;display:flex;gap:8px">
+            <button id="start">Start camera</button>
+            <button id="stop" class="ghost">Stop</button>
+            <button id="rescan" class="ghost">Scan again</button>
+          </div>
+
+          <div style="margin-top:10px">
+            <input id="manual" type="text" placeholder="Or type/paste SN here and press ENTER" />
+          </div>
+
+          <div style="margin-top:10px" class="small">
+            <div>Example SNs from the PDF: <span class="kbd">02KCBFD16100BGF2R2001758</span>, <span class="kbd">02KCBB416280GCECH1100248</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div><strong>Extracted fields</strong><div class="muted small">Parsed and human-readable values + "Is New"</div></div>
+            <div class="small"><button id="downloadAll" class="ghost">Download JSON</button></div>
+          </div>
+
+          <div style="margin-top:10px">
+            <table id="fieldsTable">
+              <thead><tr><th>Field</th><th>Raw</th><th>Interpreted</th><th>Is New</th></tr></thead>
+              <tbody><tr><td colspan="4" class="muted small">No SN yet</td></tr></tbody>
+            </table>
+          </div>
+
+          <div style="margin-top:10px">
+            <div class="small muted">Notes:</div>
+            <ul style="margin:6px 0 0 18px;padding:0" class="small muted">
+              <li><strong>Is New</strong> = produced within the last 2 years (relative to your browser's current year). This threshold is configurable in the app code.</li>
+              <li>Grade-related explanations were removed per request.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+// Parsing logic and mappings (same as before) without Grade Explanation
+
+const productMap = { "02KC": "GREATPOWER Cell" };
+const specMap = { "BFD": "100Ah Cell Spec", "BB4": "280Ah Cell Spec", "BGF": "280Ah Cell Spec (alternate)" };
+const productionLineMap = { "A":"Line A", "B":"Line B", "G":"Line G" };
+const productionBaseMap = { "G":"Liuzhou", "C":"Henan" };
+const yearCodeMap = {
+  "1":2011,"2":2012,"3":2013,"4":2014,"5":2015,"6":2016,"7":2017,"8":2018,"9":2019,
+  "A":2020,"B":2021,"C":2022,"D":2023,"E":2024,"F":2025,"G":2026,"H":2027,"J":2028,"K":2029,
+  "M":2031,"N":2032,"P":2033,"R":2034,"S":2035,"T":2036,"V":2037,"W":2038,"X":2039
+};
+const monthCodeMap = { "1":1,"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9, "A":10,"B":11,"C":12 };
+const dateCodeMap = {
+  "1":1,"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9,
+  "A":10,"B":11,"C":12,"D":13,"E":14,"F":15,"G":16,"H":17,"J":18,"K":19,"L":20,"M":21,"N":22,"P":23,"R":24,"S":25,"T":26,"V":27,"W":28,"X":29,"Y":30,"O":31
+};
+const NEW_WITHIN_YEARS = 2;
+
+function escapeHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function setTable(fields){
+  const tbody = document.querySelector('#fieldsTable tbody');
+  tbody.innerHTML = '';
+  if(!fields || fields.length===0){
+    tbody.innerHTML = '<tr><td colspan="4" class="muted small">No SN yet</td></tr>';
+    return;
+  }
+  for(const f of fields){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${escapeHtml(f.label)}</td><td><code>${escapeHtml(f.raw)}</code></td><td>${escapeHtml(f.interpreted)}</td><td>${f.isNewHTML||''}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+// parser (same as before)
+function parseSerial(input){
+  const raw = String(input||'').trim();
+  if(!raw) return null;
+  const s = raw.replace(/[^A-Za-z0-9]/g,'');
+  const productId = s.slice(0,4) || '';
+  const specCode = s.slice(4,7) || '';
+  const rest = s.slice(7) || '';
+  const processVersion = rest.slice(0,1) || '';
+  const afterPV = rest.slice(1) || '';
+  const digitMatch = afterPV.match(/^(\d{1,6})/);
+  let numericBlock = '', afterNumeric = afterPV;
+  if(digitMatch){ numericBlock = digitMatch[1]; afterNumeric = afterPV.slice(numericBlock.length); }
+  const nominalVoltage = numericBlock ? numericBlock.slice(0,1) : '';
+  const capacity = numericBlock ? numericBlock.slice(1) : '';
+  const lettersMatch = afterNumeric.match(/^[A-Za-z]+/);
+  const letters = lettersMatch ? lettersMatch[0] : '';
+  const letterTokens = letters.split('');
+  const productionLine = letterTokens[0] || '';
+  const productionBase = letterTokens[1] || '';
+  const productionYearCode = letterTokens[2] || '';
+  const afterLetters = afterNumeric.slice(letters.length);
+  const monthCode = afterLetters.slice(0,1) || '';
+  const afterMonth = afterLetters.slice(1);
+  const dayCode = afterMonth.slice(0,1) || '';
+  const serialTail = afterMonth.slice(1) || '';
+
+  const interpreted = {};
+  interpreted.product = productMap[productId] || '';
+  interpreted.spec = specMap[specCode] || '';
+  interpreted.processVersion = processVersion;
+  interpreted.nominalVoltage = nominalVoltage;
+  interpreted.capacity = capacity;
+  interpreted.productionLine = productionLineMap[productionLine] || productionLine;
+  interpreted.productionBase = productionBaseMap[productionBase] || productionBase;
+  interpreted.productionYear = yearCodeMap[productionYearCode] || (productionYearCode || '');
+  interpreted.productionMonth = monthCodeMap[monthCode] || (monthCode || '');
+  interpreted.productionDay = dateCodeMap[dayCode] || (dayCode || '');
+  interpreted.serial = serialTail || '';
+
+  if(typeof interpreted.productionYear === 'number' && interpreted.productionMonth && interpreted.productionDay){
+    const mm = String(interpreted.productionMonth).padStart(2,'0');
+    const dd = String(interpreted.productionDay).padStart(2,'0');
+    interpreted.productionDate = `${interpreted.productionYear}-${mm}-${dd}`;
+  } else {
+    interpreted.productionDate = '';
+  }
+
+  return {
+    raw, cleaned: s, productId, specCode, processVersion, numericBlock, nominalVoltage, capacity,
+    productionLine, productionBase, productionYearCode, monthCode, dayCode, serialTail, interpreted
+  };
+}
+
+function computeIsNew(prodYear){
+  const currentYear = (new Date()).getFullYear();
+  if(!prodYear || typeof prodYear !== 'number') return null;
+  return (prodYear >= (currentYear - (NEW_WITHIN_YEARS - 1)));
+}
+
+async function onResult(text){
+  const parsed = parseSerial(text);
+  if(!parsed){ alert('Could not parse SN'); return; }
+  const prodYear = parsed.interpreted.productionYear;
+  const isNew = computeIsNew(prodYear);
+  const isNewHTML = (isNew === null) ? '' : (isNew ? '<span class="yes">YES</span>' : '<span class="no">NO</span>');
+
+  const rows = [
+    { label:'Product ID', raw: parsed.productId, interpreted: parsed.interpreted.product || '', isNewHTML:'' },
+    { label:'Spec Code', raw: parsed.specCode, interpreted: parsed.interpreted.spec || '', isNewHTML:'' },
+    { label:'Process Version', raw: parsed.processVersion, interpreted: parsed.interpreted.processVersion || '', isNewHTML:'' },
+    { label:'Nominal Voltage (raw)', raw: parsed.nominalVoltage, interpreted: parsed.interpreted.nominalVoltage || '', isNewHTML:'' },
+    { label:'Capacity (Ah)', raw: parsed.capacity, interpreted: parsed.interpreted.capacity || '', isNewHTML:'' },
+    { label:'Production Line', raw: parsed.productionLine, interpreted: parsed.interpreted.productionLine || '', isNewHTML:'' },
+    { label:'Production Base', raw: parsed.productionBase, interpreted: parsed.interpreted.productionBase || '', isNewHTML:'' },
+    { label:'Production Year Code', raw: parsed.productionYearCode, interpreted: String(parsed.interpreted.productionYear || ''), isNewHTML: isNewHTML },
+    { label:'Production Month Code', raw: parsed.monthCode, interpreted: String(parsed.interpreted.productionMonth || ''), isNewHTML:'' },
+    { label:'Production Day Code', raw: parsed.dayCode, interpreted: String(parsed.interpreted.productionDay || ''), isNewHTML:'' },
+    { label:'Production Date (YYYY-MM-DD)', raw: parsed.interpreted.productionDate || '', interpreted: parsed.interpreted.productionDate || '', isNewHTML:'' },
+    { label:'Unique Serial', raw: parsed.serialTail, interpreted: parsed.interpreted.serial || '', isNewHTML:'' },
+    { label:'Cleaned SN', raw: parsed.cleaned, interpreted: '', isNewHTML:'' }
+  ];
+  setTable(rows);
+  window.__lastParsed = { original: text, parsed, isNew: isNew === null ? null : Boolean(isNew) };
+}
+
+// UI bindings (camera + manual)
+let scanner = null;
+document.getElementById('start').addEventListener('click', async ()=>{
+  if(!window.Html5Qrcode){ alert('Scanner library unavailable'); return; }
+  document.getElementById('reader').innerHTML = '<div id="html5qr" style="width:100%"></div>';
+  scanner = new Html5Qrcode('html5qr');
+  const config = { fps: 10, qrbox: { width: 320, height: 140 } };
+  try {
+    const cams = await Html5Qrcode.getCameras();
+    const camId = (cams && cams.length)? cams[0].id : undefined;
+    await scanner.start(camId, config,
+      (decoded) => { onResult(decoded); stopScanner(); },
+      (err) => {}
+    );
+  } catch(e){
+    console.error(e);
+    alert('Unable to start camera: ' + (e && e.message? e.message : e));
+  }
+});
+document.getElementById('stop').addEventListener('click', async ()=> { await stopScanner(); });
+document.getElementById('rescan').addEventListener('click', async ()=> { await stopScanner(); setTimeout(()=> document.getElementById('start').click(), 300); });
+
+async function stopScanner(){
+  if(scanner){ try{ await scanner.stop(); await scanner.clear(); }catch(e){} scanner = null; }
+  document.getElementById('reader').textContent = 'Camera inactive';
+}
+
+// manual input
+document.getElementById('manual').addEventListener('keydown', async (e)=>{
+  if(e.key === 'Enter'){
+    e.preventDefault();
+    const v = document.getElementById('manual').value.trim();
+    if(!v){ alert('Type or paste an SN'); return; }
+    await onResult(v);
+  }
+});
+
+// download JSON
+document.getElementById('downloadAll').addEventListener('click', ()=>{
+  const data = window.__lastParsed || null;
+  if(!data){ alert('No parsed SN to download'); return; }
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'sn-parsed-' + Date.now() + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+// stop scanner on hide
+window.addEventListener('pagehide', ()=> { stopScanner(); });
+</script>
+</body>
+</html>
